@@ -1,0 +1,11 @@
+pandas
+numpy
+pyarrow
+sqlalchemy>=2.0
+psycopg[binary]
+python-dotenv
+requests
+matplotlib
+jupyter
+pytest
+ruff

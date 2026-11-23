@@ -1,0 +1,20 @@
+# environment & secrets
+.venv/
+.env
+
+# data (re-downloadable, too big for git)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# notebooks & tooling
+.ipynb_checkpoints/
+mlruns/
+.vscode/
