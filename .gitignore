@@ -22,3 +22,4 @@ mlflow.db
 models/
 *.egg-info/
 *.dump
+.streamlit/secrets.toml
