@@ -120,6 +120,9 @@ def main():
     src = SOURCES[args.kind]
     start = date.fromisoformat(args.start)
     end = date.fromisoformat(args.end) if args.end else date.today() - timedelta(days=src["lag_days"])
+    if start > end:
+        print(f"{args.kind}: nothing new to fetch ({start} is after the latest available day, {end})")
+        return
 
     engine = get_engine()
     table = Table(src["table"], MetaData(schema="raw"), autoload_with=engine)
