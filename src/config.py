@@ -1,5 +1,6 @@
-from pathlib import Path
 import os
+from pathlib import Path
+
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -9,3 +10,11 @@ DATABASE_URL = os.environ["DATABASE_URL"]
 DATA_RAW = ROOT / "data" / "raw"
 DATA_PROCESSED = ROOT / "data" / "processed"
 REGION = "VIC1"   # AEMO's region code for Victoria
+
+MODELS_DIR = ROOT / "models"
+
+# The two final configurations chosen in Phase 4 (see README results)
+FINAL_MODELS = {
+    "independent": {"train_weather": "hybrid"},
+    "correction": {"train_weather": "hybrid", "aemo": "residual", "train_start": "2024-01-02"},
+}

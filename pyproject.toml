@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nem-demand-forecast"
+version = "0.1.0"
+description = "Day-ahead electricity demand forecasting for Victoria (NEM), benchmarked against AEMO"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas", "numpy", "pyarrow", "sqlalchemy>=2.0", "psycopg[binary]",
+    "python-dotenv", "requests", "holidays", "lightgbm", "mlflow",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff", "jupyter", "matplotlib"]
+
+[project.scripts]
+forecast = "src.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["src*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]

@@ -19,3 +19,5 @@ __pycache__/
 mlruns/
 .vscode/
 mlflow.db
+models/
+*.egg-info/
