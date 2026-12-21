@@ -1,10 +1,11 @@
 """`forecast` command-line interface.
 
-  forecast run     [--date D] [--model correction]       daily job: live ingest + build + forecast tomorrow
-  forecast ingest  [--days-back 35]                      historical refresh of every source
-  forecast build                                         rebuild the clean layer
-  forecast train   [--model correction] [--through D]    fit a final model and save it
-  forecast predict --date D [--model correction]         forecast one day from data already loaded
+  forecast run     [--date D] [--model correction] [--train]   daily job: live ingest + build + forecast
+  forecast ingest  [--days-back 35]                            historical refresh of every source
+  forecast build                                               rebuild the clean layer
+  forecast train   [--model correction] [--through D]          fit a final model and save it
+  forecast predict --date D [--model correction]               forecast one day from data already loaded
+  forecast monitor [--model correction]                        live accuracy; fails if accuracy drifts
 """
 import argparse
 from datetime import date
@@ -21,6 +22,7 @@ def main(argv=None):
     p = sub.add_parser("run", help="daily job: live ingest + build + forecast tomorrow")
     p.add_argument("--date", type=date.fromisoformat, help="target day (default: tomorrow, market time)")
     p.add_argument("--model", default="correction", choices=list(FINAL_MODELS))
+    p.add_argument("--train", action="store_true", help="retrain the model before forecasting")
 
     p = sub.add_parser("ingest", help="historical refresh of every source")
     p.add_argument("--days-back", type=int, default=35)
@@ -34,7 +36,9 @@ def main(argv=None):
     p = sub.add_parser("predict", help="forecast one day from data already loaded")
     p.add_argument("--date", type=date.fromisoformat, required=True, help="target day, YYYY-MM-DD")
     p.add_argument("--model", default="correction", choices=list(FINAL_MODELS))
-    p.add_argument("--train", action="store_true", help="retrain the model before forecasting")
+
+    p = sub.add_parser("monitor", help="live accuracy vs actuals and AEMO; fails if accuracy drifts")
+    p.add_argument("--model", default="correction", choices=list(FINAL_MODELS))
 
     args = parser.parse_args(argv)
     if args.command == "run":
@@ -47,6 +51,8 @@ def main(argv=None):
         pipeline.train(args.model, args.through)
     elif args.command == "predict":
         pipeline.predict(args.date, args.model)
+    elif args.command == "monitor":
+        pipeline.monitor(args.model)
 
 
 if __name__ == "__main__":

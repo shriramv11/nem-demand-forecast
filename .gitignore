@@ -21,3 +21,4 @@ mlruns/
 mlflow.db
 models/
 *.egg-info/
+*.dump

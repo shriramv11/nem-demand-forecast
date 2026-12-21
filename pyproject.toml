@@ -9,7 +9,7 @@ description = "Day-ahead electricity demand forecasting for Victoria (NEM), benc
 requires-python = ">=3.11"
 dependencies = [
     "pandas", "numpy", "pyarrow", "sqlalchemy>=2.0", "psycopg[binary]",
-    "python-dotenv", "requests", "holidays", "lightgbm",
+    "python-dotenv", "requests", "holidays", "lightgbm", "scikit-learn",
 ]
 
 [project.optional-dependencies]

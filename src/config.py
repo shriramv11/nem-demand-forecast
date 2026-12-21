@@ -10,7 +10,7 @@ DATABASE_URL = os.environ.get("DATABASE_URL")   # from .env locally, or the envi
 DATA_RAW = ROOT / "data" / "raw"
 DATA_PROCESSED = ROOT / "data" / "processed"
 REGION = "VIC1"   # AEMO's region code for Victoria
-
+ALERT_MAE_MW = 290.0
 MODELS_DIR = ROOT / "models"
 
 # The two final configurations chosen in Phase 4 (see README results)

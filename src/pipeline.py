@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 from sqlalchemy import text
 
-from src.config import FINAL_MODELS, MODELS_DIR, ROOT
+from src.config import ALERT_MAE_MW, FINAL_MODELS, MODELS_DIR, ROOT
 from src.db import get_engine
 from src.ingest.aemo_files import market_now
 from src.models.backtest import issue_time, load_data
@@ -139,3 +139,21 @@ def _report(target_date, fc, data, issued) -> None:
         if aemo.notna().all():
             line += f" | AEMO MAE {np.abs(aemo - actual).mean():.0f} MW"
         print(line)
+
+def monitor(key: str = "correction", days: int = 14) -> None:
+    """Print recent live accuracy; exit non-zero (-> failed run -> email) if the 7-day MAE drifts too high."""
+    df = pd.read_sql(text("SELECT * FROM results.v_live_accuracy WHERE model = :m "
+                          "ORDER BY target_date DESC LIMIT :n"),
+                     get_engine(), params={"m": key, "n": days})
+    print(df.to_string(index=False) if len(df) else "No live forecasts yet.")
+
+    complete = df[df["n_actual"] == 48].head(7)
+    if len(complete) < 3:
+        print(f"\nOnly {len(complete)} complete day(s) so far - need 3 before checking for drift.")
+        return
+    mae7 = complete["model_mae"].astype(float).mean()
+    aemo7 = complete["aemo_mae"].astype(float).mean()
+    print(f"\nLast {len(complete)} complete days: model MAE {mae7:.0f} MW | AEMO MAE {aemo7:.0f} MW "
+          f"| alert threshold {ALERT_MAE_MW:.0f} MW")
+    if mae7 > ALERT_MAE_MW:
+        raise SystemExit(f"ALERT: 7-day MAE {mae7:.0f} MW exceeds {ALERT_MAE_MW:.0f} MW - investigate.")
