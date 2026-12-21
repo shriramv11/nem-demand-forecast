@@ -30,10 +30,10 @@ days AS (
 ),
 hourly AS (   -- 25 hourly points per target day: 00:00 on D ... 24:00 on D
     SELECT dy.target_date, b.location, b.ts,
-           CASE WHEN b.ts <= dy.target_date + time '13:00' THEN b.t1 ELSE b.t2 END AS temperature_2m,
-           CASE WHEN b.ts <= dy.target_date + time '13:00' THEN b.a1 ELSE b.a2 END AS apparent_temperature,
-           CASE WHEN b.ts <= dy.target_date + time '13:00' THEN b.c1 ELSE b.c2 END AS cloud_cover,
-           CASE WHEN b.ts <= dy.target_date + time '13:00' THEN b.r1 ELSE b.r2 END AS shortwave_radiation
+           CASE WHEN b.ts <= dy.target_date + time '13:00' THEN coalesce(b.t1, b.t2) ELSE b.t2 END AS temperature_2m,
+           CASE WHEN b.ts <= dy.target_date + time '13:00' THEN coalesce(b.a1, b.a2) ELSE b.a2 END AS apparent_temperature,
+           CASE WHEN b.ts <= dy.target_date + time '13:00' THEN coalesce(b.c1, b.c2) ELSE b.c2 END AS cloud_cover,
+           CASE WHEN b.ts <= dy.target_date + time '13:00' THEN coalesce(b.r1, b.r2) ELSE b.r2 END AS shortwave_radiation
     FROM days dy
     JOIN both_runs b
       ON b.ts BETWEEN dy.target_date::timestamp AND dy.target_date + interval '1 day'

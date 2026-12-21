@@ -1,4 +1,4 @@
-"""Operational pipeline behind the `forecast` CLI (and the Phase 6 daily job)."""
+"""Operational pipeline behind the `forecast` CLI and the daily job."""
 import subprocess
 import sys
 from datetime import date, timedelta
@@ -9,6 +9,7 @@ from sqlalchemy import text
 
 from src.config import FINAL_MODELS, MODELS_DIR, ROOT
 from src.db import get_engine
+from src.ingest.aemo_files import market_now
 from src.models.backtest import issue_time, load_data
 from src.models.lgbm import LGBMForecaster
 
@@ -22,7 +23,7 @@ def _run(module: str, *args: str) -> None:
 
 
 def ingest(days_back: int = 35) -> None:
-    """Refresh every source over a recent window. Every ingester is idempotent, so overlaps are safe."""
+    """Historical refresh of every source over a recent window (idempotent, overlaps are safe)."""
     today = date.today()
     since = today - timedelta(days=days_back)
     _run("src.ingest.aemo_price_demand", "--start", since.strftime("%Y-%m"))
@@ -30,6 +31,18 @@ def ingest(days_back: int = 35) -> None:
         _run("src.ingest.weather", "--kind", kind, "--start", since.isoformat())
     _run("src.ingest.calendar")
     _run("src.ingest.aemo_predispatch", "--start", (pd.Period(today, "M") - 3).strftime("%Y-%m"))
+
+
+def ingest_live(target_date: date) -> None:
+    """Everything a 13:00 forecast for target_date needs, including today's live data."""
+    today = target_date - timedelta(days=1)
+    _run("src.ingest.aemo_price_demand", "--start", (today - timedelta(days=3)).strftime("%Y-%m"))
+    _run("src.ingest.aemo_dispatch_live")
+    _run("src.ingest.weather", "--kind", "actual", "--start", (today - timedelta(days=10)).isoformat())
+    for kind in ("forecast", "forecast_d2"):
+        _run("src.ingest.weather", "--kind", kind, "--start", (today - timedelta(days=3)).isoformat(),
+             "--end", target_date.isoformat())
+    _run("src.ingest.aemo_predispatch_live", "--days", "2")
 
 
 def build() -> None:
@@ -47,6 +60,19 @@ def train(key: str = "correction", through: date = None) -> None:
     print(f"Trained '{key}' on data through {model.trained_through.date()} -> {MODELS_DIR / key}")
 
 
+def run(target_date: date = None, key: str = "correction") -> pd.Series:
+    """The daily job: live ingest -> rebuild clean layer -> forecast (default: tomorrow)."""
+    now = market_now()
+    target = target_date or (now.normalize() + pd.Timedelta(days=1)).date()
+    issued = issue_time(target)
+    print(f"Market time now {now:%Y-%m-%d %H:%M}. Forecasting {target}, issue time {issued:%Y-%m-%d %H:%M}.")
+    if now < issued:
+        print("NOTE: running before the 13:00 issue time - AEMO's next-day forecast may not exist yet.")
+    ingest_live(target)
+    build()
+    return predict(target, key)
+
+
 def predict(target_date: date, key: str = "correction") -> pd.Series:
     path = MODELS_DIR / key
     if not (path / "meta.json").exists():
@@ -60,8 +86,7 @@ def predict(target_date: date, key: str = "correction") -> pd.Series:
     missing = [c for c in REQUIRED_INPUTS if c in model.features and X[c].isna().any()]
     if missing:
         raise SystemExit(f"Cannot forecast {target_date}: missing inputs {missing}. "
-                         "Run `forecast ingest` then `forecast build`. "
-                         "(Live next-day inputs are added in Phase 6.)")
+                         "Run `forecast run` (live data) or `forecast ingest` + `forecast build`.")
     if target_date <= model.trained_through.date():
         print(f"WARNING: the model was trained through {model.trained_through.date()} and has already seen "
               f"{target_date}'s actual demand. This is an in-sample check, not a forecast.")
@@ -69,6 +94,7 @@ def predict(target_date: date, key: str = "correction") -> pd.Series:
     fc = pd.Series(model.predict_from_features(X), index=X.index)
     version = f"{key}-{model.trained_through.date()}"
     _save(key, version, target_date, fc, issued)
+    _save_inputs(key, version, target_date, issued, X[model.features])
     _report(target_date, fc, data, issued)
     return fc
 
@@ -81,6 +107,17 @@ def _save(key, version, target_date, fc, issued) -> None:
         conn.execute(text("DELETE FROM results.forecasts WHERE model = :m AND target_date = :d"),
                      {"m": key, "d": target_date})
         rows.to_sql("forecasts", conn, schema="results", if_exists="append", index=False)
+
+
+def _save_inputs(key, version, target_date, issued, X) -> None:
+    with get_engine().begin() as conn:
+        conn.execute(text("DELETE FROM results.forecast_inputs WHERE model = :m AND target_date = :d"),
+                     {"m": key, "d": target_date})
+        conn.execute(text("INSERT INTO results.forecast_inputs "
+                          "(model, target_date, model_version, issued_at, features) "
+                          "VALUES (:m, :d, :v, :i, CAST(:f AS jsonb))"),
+                     {"m": key, "d": target_date, "v": version, "i": issued.to_pydatetime(),
+                      "f": X.to_json(orient="split", date_format="iso")})
 
 
 def _report(target_date, fc, data, issued) -> None:

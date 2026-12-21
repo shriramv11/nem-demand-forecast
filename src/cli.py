@@ -1,9 +1,10 @@
 """`forecast` command-line interface.
 
-  forecast ingest  [--days-back 35]                      pull recent data from every source
+  forecast run     [--date D] [--model correction]       daily job: live ingest + build + forecast tomorrow
+  forecast ingest  [--days-back 35]                      historical refresh of every source
   forecast build                                         rebuild the clean layer
   forecast train   [--model correction] [--through D]    fit a final model and save it
-  forecast predict --date D [--model correction]         forecast the 48 half hours of day D
+  forecast predict --date D [--model correction]         forecast one day from data already loaded
 """
 import argparse
 from datetime import date
@@ -17,7 +18,11 @@ def main(argv=None):
                                      description="Day-ahead electricity demand forecasting for Victoria (NEM)")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p = sub.add_parser("ingest", help="pull recent data from every source")
+    p = sub.add_parser("run", help="daily job: live ingest + build + forecast tomorrow")
+    p.add_argument("--date", type=date.fromisoformat, help="target day (default: tomorrow, market time)")
+    p.add_argument("--model", default="correction", choices=list(FINAL_MODELS))
+
+    p = sub.add_parser("ingest", help="historical refresh of every source")
     p.add_argument("--days-back", type=int, default=35)
 
     sub.add_parser("build", help="rebuild the clean layer")
@@ -26,12 +31,14 @@ def main(argv=None):
     p.add_argument("--model", default="correction", choices=list(FINAL_MODELS))
     p.add_argument("--through", type=date.fromisoformat, help="last training day, YYYY-MM-DD")
 
-    p = sub.add_parser("predict", help="forecast the 48 half hours of one day")
+    p = sub.add_parser("predict", help="forecast one day from data already loaded")
     p.add_argument("--date", type=date.fromisoformat, required=True, help="target day, YYYY-MM-DD")
     p.add_argument("--model", default="correction", choices=list(FINAL_MODELS))
 
     args = parser.parse_args(argv)
-    if args.command == "ingest":
+    if args.command == "run":
+        pipeline.run(args.date, args.model)
+    elif args.command == "ingest":
         pipeline.ingest(args.days_back)
     elif args.command == "build":
         pipeline.build()
