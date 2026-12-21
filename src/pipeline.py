@@ -60,8 +60,8 @@ def train(key: str = "correction", through: date = None) -> None:
     print(f"Trained '{key}' on data through {model.trained_through.date()} -> {MODELS_DIR / key}")
 
 
-def run(target_date: date = None, key: str = "correction") -> pd.Series:
-    """The daily job: live ingest -> rebuild clean layer -> forecast (default: tomorrow)."""
+def run(target_date: date = None, key: str = "correction", retrain: bool = False) -> pd.Series:
+    """The daily job: live ingest -> rebuild clean layer -> (optionally retrain) -> forecast tomorrow."""
     now = market_now()
     target = target_date or (now.normalize() + pd.Timedelta(days=1)).date()
     issued = issue_time(target)
@@ -70,6 +70,8 @@ def run(target_date: date = None, key: str = "correction") -> pd.Series:
         print("NOTE: running before the 13:00 issue time - AEMO's next-day forecast may not exist yet.")
     ingest_live(target)
     build()
+    if retrain:
+        train(key, through=target - timedelta(days=2))   # never train past what's complete at issue time
     return predict(target, key)
 
 

@@ -4,6 +4,8 @@ from src.config import DATABASE_URL
 
 
 def get_engine():
+    if not DATABASE_URL:
+        raise RuntimeError("DATABASE_URL is not set - add it to .env (local) or the environment (Docker/CI)")
     return create_engine(DATABASE_URL)
 
 

@@ -1,0 +1,15 @@
+.venv
+.git
+.env
+data/raw
+data/processed
+models
+mlruns
+mlflow.db
+notebooks
+reports
+tests
+*.egg-info
+__pycache__
+.pytest_cache
+.ruff_cache

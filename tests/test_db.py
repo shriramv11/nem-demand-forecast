@@ -1,6 +1,10 @@
+import pytest
 from sqlalchemy import text
 
+from src.config import DATABASE_URL
 from src.db import get_engine
+
+pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="no DATABASE_URL - integration test skipped")
 
 
 def test_schemas_exist():

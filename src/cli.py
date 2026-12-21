@@ -34,10 +34,11 @@ def main(argv=None):
     p = sub.add_parser("predict", help="forecast one day from data already loaded")
     p.add_argument("--date", type=date.fromisoformat, required=True, help="target day, YYYY-MM-DD")
     p.add_argument("--model", default="correction", choices=list(FINAL_MODELS))
+    p.add_argument("--train", action="store_true", help="retrain the model before forecasting")
 
     args = parser.parse_args(argv)
     if args.command == "run":
-        pipeline.run(args.date, args.model)
+        pipeline.run(args.date, args.model, retrain=args.train)
     elif args.command == "ingest":
         pipeline.ingest(args.days_back)
     elif args.command == "build":

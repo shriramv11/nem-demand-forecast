@@ -9,11 +9,11 @@ description = "Day-ahead electricity demand forecasting for Victoria (NEM), benc
 requires-python = ">=3.11"
 dependencies = [
     "pandas", "numpy", "pyarrow", "sqlalchemy>=2.0", "psycopg[binary]",
-    "python-dotenv", "requests", "holidays", "lightgbm", "mlflow",
+    "python-dotenv", "requests", "holidays", "lightgbm",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff", "jupyter", "matplotlib"]
+dev = ["pytest", "ruff", "jupyter", "matplotlib", "mlflow"]
 
 [project.scripts]
 forecast = "src.cli:main"
