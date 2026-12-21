@@ -45,6 +45,8 @@ def main():
     groups = [("all", np.ones(len(diff), bool))] + [(s, season == s)
                                                     for s in ["summer", "autumn", "winter", "spring"]]
     for label, mask in groups:
+        if mask.sum() == 0:
+            continue
         mean, (lo, hi), p = block_bootstrap(diff[mask])
         verdict = "A better" if hi < 0 else ("B better" if lo > 0 else "no clear difference")
         print(f"{label:7} days={mask.sum():4}  mean={mean:7.1f}  "
