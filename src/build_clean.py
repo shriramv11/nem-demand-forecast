@@ -13,6 +13,7 @@ FILES = [
     "07_clean_calendar.sql",
     "08_clean_eda_view.sql",
     "10_clean_aemo_forecast.sql",
+    "13_clean_weather_asof.sql",
 ]
 
 with psycopg.connect(DATABASE_URL.replace("+psycopg", "")) as conn:

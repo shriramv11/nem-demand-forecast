@@ -44,6 +44,13 @@ SOURCES = {
         "lag_days": 1,
         "chunk": "QS",   # one request per quarter
     },
+        "forecast_d2": {
+        "url": "https://previous-runs-api.open-meteo.com/v1/forecast",
+        "table": "weather_forecast_d2",
+        "suffix": "_previous_day2",
+        "lag_days": 1,
+        "chunk": "QS",
+    },
 }
 
 
