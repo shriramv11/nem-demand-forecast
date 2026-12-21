@@ -1,0 +1,5 @@
+model,days,mae_mw,rmse_mw,mape_pct,bias_mw,peak_mae_mw,skill_vs_naive_pct,vs_aemo_pct
+aemo_predispatch,183,211.3,301.5,4.1,-97.1,179.4,60.0,0.0
+final_independent,183,268.9,388.1,5.2,-51.3,234.9,49.2,27.3
+mean_4w,183,481.2,653.1,9.6,72.2,417.4,9.0,127.7
+naive_7d,183,528.9,746.5,10.5,32.4,435.8,0.0,150.3

@@ -5,6 +5,9 @@ The same build() is used for training (full history, many days) and for predicti
 (history cut at the issue time, one day), so the two can never drift apart.
 tests/test_features.py proves that corrupting all data after the issue time
 leaves the features unchanged.
+
+Optional AEMO inputs: AEMO's first full next-day pre-dispatch forecast is published
+~12:32 on D-1 (verified on 100% of days), so it is available at the 13:00 issue time.
 """
 import numpy as np
 import pandas as pd
@@ -17,33 +20,48 @@ LOCATION = "melbourne"
 HALF_HOURS = pd.to_timedelta(np.arange(1, 49) * 30, unit="min")   # 00:30 ... 24:00
 
 
+def _load_weather(eng, kind: str) -> pd.DataFrame:
+    cols = "interval_end, temperature_2m, apparent_temperature, cloud_cover, shortwave_radiation"
+    if kind == "asof":
+        sql = f"SELECT {cols} FROM clean.weather_asof_30min WHERE location = :loc"
+    elif kind == "actual":
+        sql = f"SELECT {cols} FROM clean.weather_30min WHERE source = 'actual' AND location = :loc"
+    else:
+        raise ValueError("weather must be 'asof', 'actual' or 'hybrid'")
+    return (pd.read_sql(text(sql), eng, params={"loc": LOCATION})
+              .set_index("interval_end").astype(float))
+
+
+def _load_aemo(eng) -> pd.Series:
+    df = pd.read_sql(text("SELECT interval_end, forecast_mw FROM clean.aemo_forecast_d1"), eng)
+    return df.set_index("interval_end")["forecast_mw"].astype(float)
+
+
 class FeatureBuilder:
-    def __init__(self, weather: pd.DataFrame, calendar: pd.DataFrame):
-        """weather: indexed by interval_end (temperature_2m, apparent_temperature,
-                    cloud_cover, shortwave_radiation) - forecasts as of issue time.
-           calendar: indexed by date (is_public_holiday, is_school_term)."""
+    def __init__(self, weather: pd.DataFrame, calendar: pd.DataFrame, aemo: pd.Series = None):
+        """weather:  indexed by interval_end - forecasts as of issue time (or actuals for training)
+           calendar: indexed by date (is_public_holiday, is_school_term)
+           aemo:     optional, AEMO's next-day forecast indexed by interval_end"""
         self.weather = weather.sort_index()
         self.calendar = calendar
+        self.aemo = aemo
         wday = (self.weather.index - pd.Timedelta(minutes=30)).normalize()
         self.daily_tmax = self.weather["temperature_2m"].groupby(wday).max()
 
     @classmethod
-    def from_db(cls, weather: str = "asof"):
+    def from_db(cls, weather: str = "asof", with_aemo: bool = False):
         """weather='asof'   -> forecasts exactly as available at 13:00 on D-1 (the honest default)
-           weather='actual' -> observed weather (only for the 'train on actuals' experiment)"""
-        cols = "interval_end, temperature_2m, apparent_temperature, cloud_cover, shortwave_radiation"
-        if weather == "asof":
-            sql = f"SELECT {cols} FROM clean.weather_asof_30min WHERE location = :loc"
-        elif weather == "actual":
-            sql = f"SELECT {cols} FROM clean.weather_30min WHERE source = 'actual' AND location = :loc"
-        else:
-            raise ValueError("weather must be 'asof' or 'actual'")
+           weather='actual' -> observed weather
+           weather='hybrid' -> as-of forecasts where they exist (Jan 2024 on), actual before"""
         eng = get_engine()
-        w = pd.read_sql(text(sql), eng, params={"loc": LOCATION}).set_index("interval_end").astype(float)
+        if weather == "hybrid":
+            w = _load_weather(eng, "asof").combine_first(_load_weather(eng, "actual"))
+        else:
+            w = _load_weather(eng, weather)
         cal = pd.read_sql(text("SELECT cal_date, is_public_holiday, is_school_term "
                                "FROM clean.calendar_daily"), eng)
         cal["cal_date"] = pd.to_datetime(cal["cal_date"])
-        return cls(w, cal.set_index("cal_date"))
+        return cls(w, cal.set_index("cal_date"), _load_aemo(eng) if with_aemo else None)
 
     def build(self, demand: pd.Series, days) -> pd.DataFrame:
         """Features for all 48 half hours of each day in `days`.
@@ -58,16 +76,15 @@ class FeatureBuilder:
 
         # --- calendar (Findings 1, 3, 4) ---
         X["tod"] = start.hour + start.minute / 60
-        X["doy_sin"] = np.sin(2 * np.pi * start.day_of_year / 365.25)
-        X["doy_cos"] = np.cos(2 * np.pi * start.day_of_year / 365.25)                      # 0 = Monday
+        X["dow"] = start.day_of_week                    # 0 = Monday
         cal = self.calendar.reindex(day)
         X["is_holiday"] = cal["is_public_holiday"].to_numpy().astype(float)
         X["is_school_term"] = cal["is_school_term"].to_numpy().astype(float)
         X["is_workday"] = ((X["dow"] < 5) & (X["is_holiday"] == 0)).astype(float)
         md = start.month * 100 + start.day
         X["xmas_period"] = ((md >= 1222) | (md <= 105)).astype(float)
-        X["doy_sin"] = np.sin(2 * np.pi * start.dayofyear / 365.25)
-        X["doy_cos"] = np.cos(2 * np.pi * start.dayofyear / 365.25)
+        X["doy_sin"] = np.sin(2 * np.pi * start.day_of_year / 365.25)
+        X["doy_cos"] = np.cos(2 * np.pi * start.day_of_year / 365.25)
         X["trend_days"] = (day - pd.Timestamp("2019-01-01")).days
 
         # --- weather for the target day, as available at issue time (Findings 2, 5, 6) ---
@@ -97,6 +114,11 @@ class FeatureBuilder:
         X["daymean_2d"] = day_mean.reindex(day - pd.Timedelta(days=2)).to_numpy()
         X["morning_1d"] = morning_mean.reindex(day - pd.Timedelta(days=1)).to_numpy()
         X["level_change"] = X["morning_1d"] - morning_mean.reindex(day - pd.Timedelta(days=8)).to_numpy()
+
+        # --- optional: AEMO's own next-day forecast (published ~12:32 on D-1) ---
+        if self.aemo is not None:
+            X["aemo_fc"] = self.aemo.reindex(idx).to_numpy()
+            X["aemo_vs_mean4w"] = X["aemo_fc"] - X["mean_4w"]
         return X
 
 
@@ -107,6 +129,7 @@ FEATURES = [
     "tmax_day", "tmean_day", "tmax_prev_day",
     "lag_2d", "lag_7d", "lag_14d", "mean_4w", "daymean_2d", "morning_1d", "level_change",
 ]
+AEMO_FEATURES = ["aemo_fc", "aemo_vs_mean4w"]
 
 
 if __name__ == "__main__":
