@@ -3,7 +3,6 @@
 Day-ahead, half-hourly demand forecasts for Victoria (VIC1), benchmarked
 against AEMO's own predispatch forecast, deployed as an automated pipeline.
 
-**Status:** Phase 0 - project setup
 
 ## Stack
 Python, PostgreSQL, LightGBM, MLflow, FastAPI, Docker, GitHub Actions
